@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>חדר בריחה - ספירת העומר</title>
+    <link href="https://fonts.googleapis.com/css2?family=Assistant:wght@300;400;700&family=Amatic+SC:wght@700&family=Frank+Ruhl+Libre:wght@400;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Firebase SDKs -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, getDocs, collection, query, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Global Variables
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'escape-room-omer-1';
+        
+        let user = null;
+
+        async function initAuth() {
+            if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                await signInWithCustomToken(auth, __initial_auth_token);
+            } else {
+                await signInAnonymously(auth);
+            }
+        }
+
+        onAuthStateChanged(auth, (u) => {
+            user = u;
+            if (user) {
+                listenToLeaderboard();
+            }
+        });
+
+        initAuth();
+
+        window.saveScoreToCloud = async function(name, timeStr, seconds) {
+            if (!user) return;
+            try {
+                const scoreRef = doc(db, 'artifacts', appId, 'public', 'data', 'leaderboard', user.uid);
+                await setDoc(scoreRef, {
+                    name: name,
+                    timeStr: timeStr,
+                    seconds: seconds,
+                    timestamp: new Date().getTime()
+                });
+            } catch (e) {
+                console.error("Error saving score: ", e);
+            }
+        };
+
+        function listenToLeaderboard() {
+            const scoresCol = collection(db, 'artifacts', appId, 'public', 'data', 'leaderboard');
+            onSnapshot(scoresCol, (snapshot) => {
+                let scores = [];
+                snapshot.forEach(doc => scores.push(doc.data()));
+                scores.sort((a, b) => b.seconds - a.seconds);
+                updateLeaderboardUI(scores.slice(0, 10));
+            }, (error) => {
+                console.error("Leaderboard listen error: ", error);
+            });
+        }
+
+        function updateLeaderboardUI(scores) {
+            const body = document.getElementById('leaderboardBody');
+            if (!body) return;
+            body.innerHTML = scores.length ? scores.map((s, i) => `
+                <tr class="${s.name === document.getElementById('playerName').value ? 'bg-yellow-100 font-bold' : ''}">
+                    <td>${i + 1}</td>
+                    <td>${s.name}</td>
+                    <td>${s.timeStr}</td>
+                </tr>
+            `).join('') : '<tr><td colspan="3">ממתינים למנצחים הראשונים...</td></tr>';
+        }
+    </script>
+
+    <style>
+        :root { --vintage-paper: #f4e4bc; --ink-color: #2c1810; --accent-gold: #c5a059; }
+        body { background-color: #1a1a1a; color: var(--ink-color); font-family: 'Frank Ruhl Libre', serif; background-image: url('https://www.transparenttextures.com/patterns/dark-wood.png'); }
+        .parchment { background: #f4e4bc; background-image: url('https://www.transparenttextures.com/patterns/old-map.png'); box-shadow: 0 0 50px rgba(0,0,0,0.5); border: 1px solid #d2b48c; border-radius: 4px; }
+        .inner-scroll { background: #fff9e6; border: 2px solid #d2b48c; padding: 25px; border-radius: 8px; box-shadow: inset 0 0 10px rgba(0,0,0,0.1); margin-bottom: 20px; text-align: right; line-height: 1.8; }
+        .title-font { font-family: 'Amatic SC', cursive; font-size: 3.5rem; color: #5d4037; }
+        .btn-vintage { background-color: var(--accent-gold); color: white; padding: 12px 30px; border-radius: 4px; border: 2px solid #a68544; font-weight: bold; cursor: pointer; transition: transform 0.2s; }
+        .btn-vintage:hover { background-color: #a68544; transform: scale(1.05); }
+        .hidden { display: none; }
+        .timer-container { background: #2c1810; color: #e0c097; padding: 10px 20px; border-radius: 0 0 15px 15px; border: 2px solid var(--accent-gold); border-top: none; }
+        .input-code { background: rgba(255,255,255,0.5); border-bottom: 3px solid var(--ink-color); text-align: center; font-size: 2rem; width: 100px; outline: none; border-top: none; border-left: none; border-right: none; }
+        .cipher-table { border-collapse: collapse; margin: 0 auto; background: rgba(255,255,255,0.2); }
+        .cipher-table td { border: 1px solid #8b4513; padding: 8px 12px; text-align: center; font-weight: bold; }
+        .leaderboard-table { width: 100%; margin-top: 20px; border-collapse: collapse; background: white; }
+        .leaderboard-table th, .leaderboard-table td { border: 1px solid #8b4513; padding: 10px; text-align: center; }
+        .leaderboard-table th { background: #c5a059; color: white; }
+        .moon-img { max-width: 100%; height: auto; border: 4px solid #5d4037; border-radius: 8px; margin: 0 auto 15px; box-shadow: 0 4px 15px rgba(0,0,0,0.3); }
+        
+        .gemini-chat { background: #e8d5b5; border: 2px solid #a68544; border-radius: 12px; padding: 15px; margin-top: 20px; font-family: 'Assistant', sans-serif; }
+        .gemini-response { background: #fff; padding: 10px; border-radius: 8px; margin-top: 10px; font-size: 0.95rem; display: none; border-right: 4px solid #c5a059; }
+        .loading-spinner { display: none; border: 3px solid #f3f3f3; border-top: 3px solid #c5a059; border-radius: 50%; width: 20px; height: 20px; animation: spin 1s linear infinite; margin: 5px auto; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body class="p-4 md:p-8 flex flex-col items-center">
+
+    <div id="timerDisplay" class="timer-container fixed top-0 z-50 text-2xl font-bold hidden">30:00</div>
+
+    <div id="intro" class="parchment w-full max-w-4xl p-12 text-center mt-8">
+        <h1 class="title-font mb-6">משימה בספרייה של סבא</h1>
+        <p class="text-xl leading-relaxed mb-8 max-w-2xl mx-auto">
+            סבא נעל את מגילת רות העתיקה בארון ושכח את הקוד. הבית עומד לקרוס! <br>
+            עליכם לפענח את הצופן ולפתוח את המנעול בן 6 הספרות תוך 30 דקות.
+        </p>
+        <button onclick="startGame()" class="btn-vintage text-2xl">התחילו במשימה</button>
+    </div>
+
+    <div id="game-container" class="parchment w-full max-w-4xl p-8 hidden mt-8 relative">
+        
+        <!-- Step 1 (Digit 6) -->
+        <div id="step1" class="step-content text-center">
+            <h2 class="text-2xl font-bold mb-4 border-b-2 border-brown-800 pb-2">חידה 1: פענוח הצופן</h2>
+            <p class="mb-4">השתמשו בטבלת א"ת-ב"ש כדי לפענח את הרצף וגלו את הספרה הראשונה:</p>
+            <div class="mb-6 overflow-x-auto">
+                <table class="cipher-table">
+                    <tr><td>א</td><td>ב</td><td>ג</td><td>ד</td><td>ה</td><td>ו</td><td>ז</td><td>ח</td><td>ט</td><td>י</td><td>כ</td></tr>
+                    <tr><td>ת</td><td>ש</td><td>ר</td><td>ק</td><td>צ</td><td>פ</td><td>ע</td><td>ס</td><td>נ</td><td>מ</td><td>ל</td></tr>
+                </table>
+            </div>
+            <div class="bg-white bg-opacity-40 p-6 rounded-lg mb-6 border-2 border-brown-400 font-bold text-2xl tracking-widest leading-relaxed">
+                יחוג סק חוגאמ ביאסכד שבאממי פשבכפב
+            </div>
+            <p class="mb-4 font-bold">הקלידו את הספרה שמתקבלת מהפענוח:</p>
+            <input type="number" id="ans1" class="input-code">
+            <button onclick="checkStep1()" class="btn-vintage mt-6 block mx-auto">אישור</button>
+        </div>
+
+        <!-- Step 2 (Digit 3) -->
+        <div id="step2" class="step-content hidden text-center">
+            <h2 class="text-2xl font-bold mb-4 border-b-2 border-brown-800 pb-2">חידה 2: מועד מסתורי</h2>
+            <div class="inner-scroll">
+                <p class="font-bold border-b border-brown-200 mb-3 text-lg">סימן לקביעת המועדים א"ת ב\"ש ג\"ר ד\"ק ה\"ץ ו\"ף. פירוש:</p>
+                <div class="text-right space-y-2">
+                    <p>ביום ראשון של פסח יהיה לעולם תשעה באב וסימן <strong>על מצות ומרורים יאכלוהו</strong></p>
+                    <p>ביום ב' בו שבועות</p>
+                    <p>וביום ג' בו ראש השנה</p>
+                    <p>ביום ד' בו קריאת התורה השהוא שמחת תורה</p>
+                    <p>ביום ה' בו צום כפור</p>
+                    <p>ביום ו' בו פורים שעבר.</p>
+                </div>
+            </div>
+            <p class="mb-6 text-xl">לפי שיטה זו, ז' של פסח (יום השביעי) מקביל למועד שמתחיל באות <strong>ע'</strong>. מהו מספר האפשרות הנכונה?</p>
+            <div class="text-right max-w-sm mx-auto mb-6 bg-white bg-opacity-30 p-4 rounded">
+                <p>1. עליית עזרא</p>
+                <p>2. עשרה בטבת</p>
+                <p>3. עצמאות (יום העצמאות)</p>
+                <p>4. ערב יום השואה</p>
+            </div>
+            <p class="mb-2 font-bold">הקלידו את מספר התשובה:</p>
+            <input type="number" id="ans2" class="input-code">
+            <button onclick="checkStep2()" class="btn-vintage mt-6 block mx-auto">אישור</button>
+        </div>
+
+        <!-- Step 3 (Digit 8) -->
+        <div id="step3" class="step-content hidden text-center">
+            <h2 class="text-2xl font-bold mb-4 border-b-2 border-brown-800 pb-2">חידה 3: חשבון המצוות</h2>
+            <p class="mb-6 text-xl leading-relaxed">
+                ספירת העומר היא מצוות עשה.<br>
+                <strong>החידה:</strong> חלקו את מספר מצוות עשה <br>
+                במספר הימים שיש ב-4 שבועות ו-3 ימים.
+            </p>
+            <input type="number" id="ans3" class="input-code">
+            <button onclick="checkStep3()" class="btn-vintage mt-6 block mx-auto">אישור</button>
+        </div>
+
+        <!-- Step 4 (Digit 3) -->
+        <div id="step4" class="step-content hidden text-center">
+            <h2 class="text-2xl font-bold mb-4 border-b-2 border-brown-800 pb-2">חידה 4: עדי מולד הירח</h2>
+            <p class="mb-6 text-lg">הביטו בתמונה: איזה רבע מציג את הירח כפי שהוא נראה בתחילת החודש העברי (מולד הירח)?</p>
+            <img src="https://images.unsplash.com/photo-1522030239044-12f3851787c1?q=80&w=500&auto=format&fit=crop" alt="מולד הירח" class="moon-img w-96">
+            <p class="mb-2 font-bold">הקלידו את מספר הרבע הנכון:</p>
+            <input type="number" id="ans4" class="input-code">
+            <button onclick="checkStep4()" class="btn-vintage mt-6 block mx-auto">אישור</button>
+        </div>
+
+        <!-- Step 5 (Digit 1) -->
+        <div id="step5" class="step-content hidden text-center">
+            <h2 class="text-2xl font-bold mb-4 border-b-2 border-brown-800 pb-2">חידה 5: דמות מסתורית</h2>
+            <p class="mb-4 text-xl">מי האיש שקשור למערה, עץ חרובים ול\"ג בעומר?</p>
+            <div class="text-right max-w-sm mx-auto mb-6 bg-white bg-opacity-30 p-4 rounded">
+                <p>1. רבי שמעון בר יוחאי</p>
+                <p>2. רבי עקיבא</p>
+                <p>3. רבי יהודה הנשיא</p>
+                <p>4. רב פפא</p>
+            </div>
+            <p class="mb-2 font-bold">הקלידו את מספר התשובה:</p>
+            <input type="number" id="ans5" class="input-code">
+            <button onclick="checkStep5()" class="btn-vintage mt-6 block mx-auto">אישור</button>
+        </div>
+
+        <!-- Step 6 (Digit 7) -->
+        <div id="step6" class="step-content hidden text-center">
+            <h2 class="text-2xl font-bold mb-4 border-b-2 border-brown-800 pb-2">חידה 6: סוד הגימטריה</h2>
+            <p class="mb-6 text-xl leading-relaxed">
+                חשבו את הגימטריה של המילה <strong>"חג"</strong>.<br>
+                הכפילו את התוצאה במספר השבועות המלאים שיש בספירת העומר.<br>
+                מהי <strong>ספרת האחדות</strong> של התוצאה הסופית?
+            </p>
+            <input type="number" id="ans6" class="input-code">
+            <button onclick="checkStep6()" class="btn-vintage mt-6 block mx-auto">אישור</button>
+        </div>
+
+        <div id="step7" class="step-content hidden text-center">
+            <h2 class="text-2xl font-bold mb-4 border-b-2 border-brown-800 pb-2">פתיחת הארון</h2>
+            <p class="mb-6 text-lg">הזינו את 6 הספרות שאספתם לאורך הדרך:</p>
+            <div class="flex justify-center gap-2 mb-8" dir="ltr">
+                <input type="text" maxlength="6" id="finalCode" class="input-code w-64 tracking-[15px] pl-4" placeholder="______">
+            </div>
+            <button onclick="openFinalLock()" class="btn-vintage px-12 py-4 text-2xl">פתח את המנעול!</button>
+        </div>
+
+        <div id="aiHelper" class="gemini-chat mt-12">
+            <div class="flex items-center justify-between">
+                <h3 class="font-bold text-lg">✨ מגדת העתידות של ספירת העומר</h3>
+                <span class="text-xs italic text-gray-600">מופעל ע"י Gemini AI</span>
+            </div>
+            <p class="text-sm mt-1">זקוקים לרמז? רוצים לדעת עוד על נושא החידה? שאלו אותי!</p>
+            <div class="mt-3 flex gap-2">
+                <button onclick="askGemini('hint')" class="bg-brown-100 hover:bg-white text-xs px-3 py-2 rounded-full border border-brown-300 transition-colors">✨ תן לי רמז לחידה</button>
+                <button onclick="askGemini('fact')" class="bg-brown-100 hover:bg-white text-xs px-3 py-2 rounded-full border border-brown-300 transition-colors">✨ ספר לי עובדה מעניינת</button>
+                <button onclick="askGemini('dvarTorah')" class="bg-brown-100 hover:bg-white text-xs px-3 py-2 rounded-full border border-brown-300 transition-colors">✨ דבר תורה קצר</button>
+            </div>
+            <div id="loadingAi" class="loading-spinner"></div>
+            <div id="geminiResponse" class="gemini-response"></div>
+        </div>
+    </div>
+
+    <div id="winScreen" class="parchment w-full max-w-4xl p-12 text-center hidden mt-8">
+        <h1 class="title-font text-6xl mb-4" style="color: #c5a059;">ניצחתם!</h1>
+        <p id="finalTimeMessage" class="text-2xl mb-8 font-bold"></p>
+        <div id="nameEntry" class="bg-white bg-opacity-50 p-6 rounded-lg mb-8 max-w-sm mx-auto border border-brown-300">
+            <p class="mb-4 font-bold">הכניסו את שמכם להיכל התהילה:</p>
+            <input type="text" id="playerName" class="w-full p-2 mb-4 border border-brown-400 rounded" placeholder="שם השחקן">
+            <button onclick="saveScore()" class="btn-vintage w-full">שמור תוצאה</button>
+        </div>
+        <div id="leaderboardArea">
+            <h2 class="text-2xl font-bold mb-4">🏆 היכל התהילה (כלל ארצי)</h2>
+            <table class="leaderboard-table">
+                <thead><tr><th>#</th><th>שם</th><th>זמן שנותר</th></tr></thead>
+                <tbody id="leaderboardBody">
+                    <tr><td colspan="3">טוען נתונים מהענן...</td></tr>
+                </tbody>
+            </table>
+        </div>
+        <button onclick="location.reload()" class="btn-vintage mt-8">שחק שוב</button>
+    </div>
+
+    <script>
+        const apiKey = ""; 
+        let timeLeft = 30 * 60;
+        let timerId = null;
+        let currentStep = 1;
+
+        function startGame() {
+            document.getElementById('intro').classList.add('hidden');
+            document.getElementById('game-container').classList.remove('hidden');
+            document.getElementById('timerDisplay').classList.remove('hidden');
+            startTimer();
+        }
+
+        function startTimer() {
+            timerId = setInterval(() => {
+                timeLeft--;
+                let mins = Math.floor(timeLeft / 60);
+                let secs = timeLeft % 60;
+                document.getElementById('timerDisplay').textContent = `${mins}:${secs < 10 ? '0' : ''}${secs}`;
+                if (timeLeft <= 0) { 
+                    clearInterval(timerId); 
+                    alert("הזמן נגמר! הבית קרס..."); 
+                    location.reload(); 
+                }
+            }, 1000);
+        }
+
+        function nextStep() {
+            document.querySelectorAll('.step-content').forEach(el => el.classList.add('hidden'));
+            currentStep++;
+            const nextEl = document.getElementById(`step${currentStep}`);
+            if (nextEl) nextEl.classList.remove('hidden');
+            document.getElementById('geminiResponse').style.display = 'none';
+            window.scrollTo(0,0);
+        }
+
+        function checkStep1() { if(document.getElementById('ans1').value == "6") { alert("נכון! ספרה 1: 6"); nextStep(); } else alert("טעות, נסו שוב."); }
+        function checkStep2() { if(document.getElementById('ans2').value == "3") { alert("נכון! ספרה 2: 3"); nextStep(); } else alert("טעות, נסו שוב."); }
+        function checkStep3() { if(document.getElementById('ans3').value == "8") { alert("נכון! ספרה 3: 8"); nextStep(); } else alert("טעות, נסו שוב."); }
+        function checkStep4() { if(document.getElementById('ans4').value == "3") { alert("נכון! ספרה 4: 3"); nextStep(); } else alert("טעות, הירח בתמונה 3 הוא המולד."); }
+        function checkStep5() { if(document.getElementById('ans5').value == "1") { alert("נכון! ספרה 5: 1"); nextStep(); } else alert("טעות, נסו שוב."); }
+        function checkStep6() { if(document.getElementById('ans6').value == "7") { alert("נכון! ספרה 6: 7"); nextStep(); } else alert("טעות בגימטריה."); }
+
+        function openFinalLock() {
+            if (document.getElementById('finalCode').value === "638317") {
+                clearInterval(timerId);
+                const finishTime = document.getElementById('timerDisplay').textContent;
+                document.getElementById('game-container').classList.add('hidden');
+                document.getElementById('winScreen').classList.remove('hidden');
+                document.getElementById('finalTimeMessage').textContent = `המנעול נפתח! סיימתם עם ${finishTime} שנותרו.`;
+            } else alert("הקוד שגוי. נסו שוב.");
+        }
+
+        async function askGemini(type) {
+            const responseContainer = document.getElementById('geminiResponse');
+            const loader = document.getElementById('loadingAi');
+            responseContainer.style.display = 'none';
+            loader.style.display = 'block';
+
+            const puzzleContexts = [
+                "צופן א\"ת-ב\"ש שמציג את הרצף המקודד שמוביל לספרה 6.",
+                "סימני א\"ת ב\"ש של המועדים ביחס לימי הפסח. ההסבר העמוק הוא שהיום בשבוע שבו חל היום הראשון של פסח הוא יום תשעה באב, השני הוא שבועות וכו'. לשביעי של פסח (ז'-ע') לא היה יום מקביל עד שנת 1948 (תש\"ח) בה הוכרז יום העצמאות שחל באותו יום בשבוע כמו שביעי של פסח.",
+                "ספירת העומר כמצוות עשה. על השחקן לחלק את מספר מצוות העשה (רמ\"ח - 248) במספר הימים הנתון (31 ימים). הרמז הוא שהביטוי רמ\"ח מייצג את מספר מצוות העשה.",
+                "מולד הירח בתחילת החודש העברי",
+                "רבי שמעון בר יוחאי, מערה ול\"ג בעומר",
+                "גימטריה של המילה 'חג' (11) כפול 7 שבועות ספירה"
+            ];
+            const currentPuzzleDesc = puzzleContexts[currentStep - 1] || "פתיחת המנעול הסופי";
+            let userPrompt = "";
+            if(type === 'hint') userPrompt = `תן לי רמז עקיף וחכם לחידה הבאה: ${currentPuzzleDesc}. סגנון עתיק, אל תגלה את התשובה!`;
+            else if(type === 'fact') userPrompt = `ספר לי עובדה היסטורית או הלכתית מעניינת על: ${currentPuzzleDesc}.`;
+            else if(type === 'dvarTorah') userPrompt = `כתוב דבר תורה קצרצר ומעורר השראה הקשור ל: ${currentPuzzleDesc}.`;
+
+            try {
+                const response = await fetchWithRetry(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        contents: [{ parts: [{ text: userPrompt }] }],
+                        systemInstruction: { parts: [{ text: "אתה עוזר חכם בחדר בריחה יהודי. השב בעברית, בסגנון מכובד ועתיק. אל תגלה את התשובה המספרית! עבור החידה על מצוות עשה, הרמז שלך יכול להיות המילה 'רמ\"ח' אם המשתמש לא מבין מהו מספר המצוות. אל תשתמש בסימונים מוזרים או קוד." }] }
+                    })
+                });
+                const data = await response.json();
+                const aiText = data.candidates?.[0]?.content?.parts?.[0]?.text || "המגילה שותקת כרגע...";
+                responseContainer.innerHTML = aiText.replace(/\n/g, '<br>');
+                responseContainer.style.display = 'block';
+            } catch (error) {
+                console.error("AI Error:", error);
+                responseContainer.innerHTML = "אירעה שגיאה בחיבור לעוזרת. ודאי שהקישור תקין והדפדפן מאפשר חיבורים חיצוניים.";
+                responseContainer.style.display = 'block';
+            } finally {
+                loader.style.display = 'none';
+            }
+        }
+
+        async function fetchWithRetry(url, options, retries = 5, backoff = 1000) {
+            for (let i = 0; i < retries; i++) {
+                try {
+                    const res = await fetch(url, options);
+                    if (res.ok) return res;
+                } catch (err) { if (i === retries - 1) throw err; }
+                await new Promise(r => setTimeout(r, backoff * Math.pow(2, i)));
+            }
+        }
+
+        function saveScore() {
+            const name = document.getElementById('playerName').value || "אנונימי";
+            const timeStr = document.getElementById('timerDisplay').textContent;
+            if (window.saveScoreToCloud) {
+                window.saveScoreToCloud(name, timeStr, timeLeft);
+            }
+            document.getElementById('nameEntry').classList.add('hidden');
+        }
+    </script>
+</body>
+</html>
